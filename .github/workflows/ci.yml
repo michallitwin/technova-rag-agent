@@ -64,11 +64,13 @@ jobs:
       - name: Start the container
         run: docker run -d --name technova -p 8000:8000 technova:ci
 
-      # Retries until the app is up, fails the job if it never answers
+      # The app needs a few seconds to start (torch, Chroma), and until then Docker
+      # resets the connection. --retry-all-errors retries that too; the plain
+      # --retry does not. The job still fails if the app never answers.
       - name: Smoke test /api/health
         run: >
           curl --fail --silent --show-error
-          --retry 30 --retry-delay 2 --retry-connrefused
+          --retry 30 --retry-delay 2 --retry-all-errors
           http://localhost:8000/api/health
 
       # Regression test for the Docker fix: the app must not run as root
