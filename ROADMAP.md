@@ -30,6 +30,9 @@
 - Memory is stored but not always used ("And when was it ordered?" searches the policy instead of the earlier `get_order` result)
 - LangGraph answers "I don't have this information" for order 1041 (M02) even though `get_order` returns a clear verdict; appeared after a local Ollama update
 
+## Later
+- [ ] Fine-tuning (e.g. LoRA distillation from a stronger model): not now. A perfect answerability gate would add at most one question per set, within ±1 noise. Reconsider only with a larger held-out set and a gap a stronger model closes.
+
 ## Later: AWS
 - [ ] Amazon Bedrock as the LLM, Titan embeddings, pgvector on RDS, deployment on ECS Fargate or App Runner
 - [ ] PostgreSQL checkpointer instead of in-memory conversation memory
