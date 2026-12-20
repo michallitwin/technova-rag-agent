@@ -2,7 +2,6 @@
 
 from functools import cache
 from pathlib import Path
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 from langchain_core.messages import SystemMessage
@@ -17,6 +16,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from src.agent import tools as store_tools
 from src.agent.guard import guard_answer
 from src.config import settings
+from src.llm.client import ollama_base_url
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "config" / "prompts" / "graph_system.txt"
 
@@ -52,12 +52,6 @@ def search_policy(query: str) -> dict:
 
 
 TOOLS = [get_order, search_policy]
-
-
-def ollama_base_url() -> str:
-    """Return the Ollama server address (scheme + host + port) from the configured endpoint URL."""
-    parts = urlsplit(settings.ollama_url)
-    return f"{parts.scheme}://{parts.netloc}"
 
 
 def load_system_prompt() -> SystemMessage:

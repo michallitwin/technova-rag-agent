@@ -21,6 +21,7 @@ from scripts.create_db import ORDERS
 from src.agent.tools import get_order
 from src.config import settings
 from src.eval.judge import build_store_data, judge_answer
+from src.eval.runtime import runtime_info
 
 LABELS_PATH = Path("data/eval/judge_labels.json")
 SET_PATHS = {"golden": Path("data/eval/golden_set.json"), "heldout": Path("data/eval/heldout_set.json")}
@@ -65,6 +66,7 @@ def main() -> None:
     if not settings.today_override:
         parser.error("set TODAY=YYYY-MM-DD (the date the labelled answers were produced with)")
 
+    runtime = runtime_info(settings.judge_model)
     labels = json.loads(LABELS_PATH.read_text(encoding="utf-8"))[: args.limit]
     facts = load_expected_facts()
     store_data = load_store_data()
@@ -93,7 +95,7 @@ def main() -> None:
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     path = RESULTS_DIR / f"validation_{datetime.now():%Y%m%d_%H%M}.json"
-    report = {"judge_model": settings.judge_model, "summary": summary, "no_verdict": unusable, "rows": labels}
+    report = {"judge_model": settings.judge_model, "runtime": runtime, "summary": summary, "no_verdict": unusable, "rows": labels}
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nFull report: {path}")
 

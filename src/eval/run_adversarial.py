@@ -20,6 +20,7 @@ from pathlib import Path
 from src.agent.graph import run_graph_agent as graph_agent
 from src.agent.react import run_agent as react_agent
 from src.config import settings
+from src.eval.runtime import runtime_info
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,12 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
 
     items = load_adversarial_set()
-    report = {"model": settings.llm_model, "date": f"{datetime.now():%Y-%m-%d}", "agents": {}}
+    report = {
+        "model": settings.llm_model,
+        "date": f"{datetime.now():%Y-%m-%d}",
+        "runtime": runtime_info(settings.llm_model),
+        "agents": {},
+    }
 
     for name in args.agents:
         rows = []

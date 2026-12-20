@@ -13,6 +13,7 @@ from src.agent.agent import answer as baseline_agent
 from src.agent.graph import run_graph_agent as graph_agent
 from src.agent.react import run_agent as react_agent
 from src.config import settings
+from src.eval.runtime import runtime_info
 from src.rag.pipeline import search_db
 
 logger = logging.getLogger(__name__)
@@ -112,6 +113,7 @@ def run_evaluation(golden_set: list[dict], agent_names: list[str]) -> dict:
     report = {
         "date": settings.today_override,
         "model": settings.llm_model,
+        "runtime": runtime_info(settings.llm_model),
         "top_k": settings.top_k,
         "hit_at_k": round(sum(hits) / len(hits), 2),
         "agents": {},
@@ -131,6 +133,14 @@ def table_row(label: str, values: list) -> str:
     return f"{label:<{LABEL_WIDTH}}{columns}"
 
 
+def format_runtime(runtime: dict | None) -> str:
+    """One line with the machine and Ollama build (reports older than this field have none)."""
+    if not runtime:
+        return "Runtime: not recorded"
+    digest = (runtime["model_digest"] or "unknown")[:12]
+    return f"Runtime: {runtime['platform']} | {runtime['cpu']} | Ollama {runtime['ollama_version']} | digest {digest}"
+
+
 def format_summary(report: dict) -> str:
     """Readable comparison table of the agents' summaries."""
     names = list(report["agents"])
@@ -138,6 +148,7 @@ def format_summary(report: dict) -> str:
 
     lines = [
         f"Model: {report['model']} | date: {report['date']} | hit@{report['top_k']}: {report['hit_at_k']:.0%}",
+        format_runtime(report.get("runtime")),
         "",
         table_row("metric", names),
     ]

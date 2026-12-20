@@ -1,8 +1,15 @@
 import json
+from urllib.parse import urlsplit
 
 import requests
 
 from src.config import settings
+
+
+def ollama_base_url() -> str:
+    """Return the Ollama server address (scheme + host + port) from the configured endpoint URL."""
+    parts = urlsplit(settings.ollama_url)
+    return f"{parts.scheme}://{parts.netloc}"
 
 
 def _generate(
