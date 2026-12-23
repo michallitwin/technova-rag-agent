@@ -12,3 +12,4 @@ chroma_db/
 .venv
 /experiments
 .ruff_cache/
+.DS_Store

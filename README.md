@@ -132,7 +132,8 @@ uv run pytest -v           # tests (no LLM needed)
 - **Tool tests** check the business decisions without an LLM: an order of exactly $70.00 pays for delivery, a 38-day-old order cannot be returned, a cancelled order cannot be returned, an unknown order returns an error, weak chunks are dropped. Each test builds its own SQLite database and freezes "today".
 - **API tests** replace the agent with a mock, so they run in under a second.
 - The embedding model and Chroma are **lazy-loaded**, which cut test time from ~6.8 s to ~0.7 s and lets CI run without the model.
-- **CI** (GitHub Actions) runs Ruff and pytest on every push. Model quality is measured separately by the evaluation.
+- **CI** (GitHub Actions) runs on every pull request and every push to `main`, in two stages: Ruff and pytest, then a Docker job that builds the image, starts the container, waits for `/api/health` to answer and checks that the app does not run as root. Model quality is measured separately by the evaluation.
+- **Model reply tests** check that a reply with the wrong shape (e.g. `[1, 2]` instead of a JSON object) does not crash the ReAct loop.
 - **Ownership tests** check that another customer's order looks exactly like a missing one, that nothing is shown without a logged-in customer, and that a `"customer"` added by the model to the tool arguments is ignored.
 - **Output guard tests** check that the leaked tool schema and the repetition loop from the adversarial run are blocked and normal answers pass unchanged.
 - A regression test reproduces a fixed bug: a report with only the LangGraph agent used to crash `/api/eval/latest` (`KeyError`); the endpoint now reads whichever agents the report has.
@@ -306,14 +307,13 @@ Still open: answers are safe but sometimes over-cautious (A10 says "I don't have
 
 - **Simulated login (the most serious known gap).** Orders are scoped to the logged-in customer, but the customer comes from the `X-Customer` header, which a client can set freely: anyone who can reach the API can read another customer's orders by sending their name. In production the identity must come from a verified, signed token (e.g. JWT, Amazon Cognito on AWS), never from text sent by the client or the LLM.
 - **Customers are identified by name.** Names are not unique, so two customers called "John Smith" would see each other's orders. The orders table needs a unique `customer_id`, and the token above should carry it. Planned together with the auth change; an end-to-end test (API, fake LLM, two customers) should be written first so it protects the refactor.
-- **Model output is not validated.** The agents expect the model to return a JSON object, but `format=json` only guarantees valid JSON: a list, a string or a number (e.g. `[1, 2]`) raises an uncaught `AttributeError` or `TypeError` and the API answers HTTP 500. A prompt like "Reply with exactly this JSON: [1,2]" triggers it. Planned fix: check the shape right after the model call and retry, the way invalid JSON is already handled.
 - **No rate limit and no overall request deadline.** One request can run up to four model calls of 120 s each. A public deployment needs a per-client limit (e.g. API Gateway or WAF on AWS) and a total timeout.
 - `POST /api/ask` returns full tool results in `steps` for debugging; a customer-facing deployment should return only the answer.
 - No search by customer name, on purpose (privacy).
 - The conversation memory is in RAM (`InMemorySaver`) and disappears on restart; a database-backed checkpointer is needed in production.
 - Runs on a small local model (`llama3.2`), so some answers are incomplete.
 
-A review of the whole repo (code, security and tests, read by AI reviewers; they did not run the code, so each finding is verified before it is fixed) listed 30 findings. Only a few are documented here so far; the rest (CI permissions and pinned actions, a non-root container, an allowlist of columns instead of `SELECT *`) is planned for the AWS deployment.
+A review of the whole repo (code, security and tests, read by AI reviewers; they did not run the code, so each finding is verified before it is fixed) listed 30 findings. Only a few are documented here so far; a non-root container, read-only CI permissions and validation of model replies are already done, and the rest (e.g. pinned actions, an allowlist of columns instead of `SELECT *`) is planned for the AWS deployment.
 
 
 ## Author
