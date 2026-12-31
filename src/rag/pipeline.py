@@ -45,9 +45,11 @@ def ingest_docs():
 def search_db(query, k=settings.top_k):
     """Return (section, source, similarity, text) for the k chunks most similar to the query."""
     res = get_collection().query(query_embeddings=get_model().encode([query]).tolist(), n_results=k)
+    documents, distances, metadatas = res["documents"], res["distances"], res["metadatas"]
+    assert documents and distances and metadatas  # Chroma returns all three by default
     return [
         (m["section"], m["source"], round(1 - d, 2), doc)
-        for doc, d, m in zip(res["documents"][0], res["distances"][0], res["metadatas"][0], strict=True)
+        for doc, d, m in zip(documents[0], distances[0], metadatas[0], strict=True)
     ]
 
 
