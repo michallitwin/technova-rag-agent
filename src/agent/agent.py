@@ -7,7 +7,7 @@ from src.agent.tools import run_tool
 
 def answer(question: str, customer: str | None = None) -> dict:
     """Choose one tool, run it, and answer from its result."""
-    choice = choose_tool(question)                                  # model picks the tool, no identity
+    choice = choose_tool(question)  # model picks the tool, no identity
     steps = [{"call": choice, "result": run_tool(choice, customer)}]  # code adds the customer
     return {"answer": answer_from_results(question, steps), "steps": steps}
 

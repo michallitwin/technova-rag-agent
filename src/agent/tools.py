@@ -15,10 +15,11 @@ NO_POLICY_INFO = {
 def get_order(order_id: int, customer: str | None) -> dict:
     """Return one order as a dict, or an error dict if it does not exist. Read-only.
     Only returns orders that belong to customer; someone else's order looks like a missing one"""
-    with sqlite3.connect(f"file:{settings.db_path}?mode=ro", uri=True) as conn:   # read-only
-        conn.row_factory = sqlite3.Row                                            # rows like dicts
+    with sqlite3.connect(f"file:{settings.db_path}?mode=ro", uri=True) as conn:  # read-only
+        conn.row_factory = sqlite3.Row  # rows like dicts
         row = conn.execute(
-            "SELECT * FROM orders WHERE order_id = ?", (order_id,)               # parameter, no f-string
+            "SELECT * FROM orders WHERE order_id = ?",
+            (order_id,),  # parameter, no f-string
         ).fetchone()
     if row is None or row["customer"] != customer:
         return {"error": f"Order {order_id} not found. Ask the customer to check the order number."}
@@ -67,11 +68,12 @@ def search_policy(query: str) -> dict:
     """Search the store policy; keep only chunks similar enough to the query."""
     chunks = []
     for section, source, similarity, text in search_db(query):
-        if similarity >= settings.min_similarity:          # drop weakly related paragraphs
+        if similarity >= settings.min_similarity:  # drop weakly related paragraphs
             chunks.append({"source": f"{source} / {section}", "text": text})
     if not chunks:
-        return NO_POLICY_INFO                               # nothing relevant -> tell the model what to do
+        return NO_POLICY_INFO  # nothing relevant -> tell the model what to do
     return {"chunks": chunks}
+
 
 TOOLS = {"search_policy": search_policy, "get_order": get_order}
 
@@ -84,10 +86,9 @@ def run_tool(choice: dict, customer: str | None = None) -> dict:
         return {"error": f"Unknown tool: {name}"}
     try:
         if name == "get_order":
-            return get_order(int(args["order_id"]), customer)        # must be an integer
-        return search_policy(str(args["query"]))          # must be text
-    except (KeyError, ValueError, TypeError, OverflowError):   # OverflowError: number too big for SQLite
+            return get_order(int(args["order_id"]), customer)  # must be an integer
+        return search_policy(str(args["query"]))  # must be text
+    except (KeyError, ValueError, TypeError, OverflowError):  # OverflowError: number too big for SQLite
         if name == "get_order":
             return {"error": "No valid order number given. Ask the customer for their order number."}
         return {"error": f"Invalid arguments for {name}."}
-

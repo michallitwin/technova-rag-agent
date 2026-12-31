@@ -75,8 +75,10 @@ def main() -> None:
     for i, row in enumerate(labels, start=1):
         verdict = judge_answer(row["question"], facts[(row["set"], row["id"])], row["answer"], store_data)
         row["judge"], row["judge_reason"] = verdict["pass"], verdict["reason"]
-        print(f"{i:>3}/{len(labels)} {row['set']:<7} {row['agent']:<5} {row['id']:<4} "
-              f"human={row['human']!s:<5} judge={row['judge']!s:<5}")
+        print(
+            f"{i:>3}/{len(labels)} {row['set']:<7} {row['agent']:<5} {row['id']:<4} "
+            f"human={row['human']!s:<5} judge={row['judge']!s:<5}"
+        )
     elapsed = time.perf_counter() - start
 
     summary = {"grader": agreement(labels, "grader"), "judge": agreement(labels, "judge")}
@@ -90,12 +92,20 @@ def main() -> None:
     print("\nJudge disagrees with the human:")
     for row in labels:
         if row["judge"] is not None and row["judge"] != row["human"]:
-            print(f"  {row['set']} {row['agent']} {row['id']}: human={row['human']} judge={row['judge']}"
-                  f" | {row['judge_reason']}")
+            print(
+                f"  {row['set']} {row['agent']} {row['id']}: human={row['human']} judge={row['judge']}"
+                f" | {row['judge_reason']}"
+            )
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     path = RESULTS_DIR / f"validation_{datetime.now():%Y%m%d_%H%M}.json"
-    report = {"judge_model": settings.judge_model, "runtime": runtime, "summary": summary, "no_verdict": unusable, "rows": labels}
+    report = {
+        "judge_model": settings.judge_model,
+        "runtime": runtime,
+        "summary": summary,
+        "no_verdict": unusable,
+        "rows": labels,
+    }
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nFull report: {path}")
 

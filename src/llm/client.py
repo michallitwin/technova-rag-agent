@@ -12,9 +12,7 @@ def ollama_base_url() -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _generate(
-    prompt: str, system: str | None, options: dict, json_mode: bool = False, model: str | None = None
-) -> str:
+def _generate(prompt: str, system: str | None, options: dict, json_mode: bool = False, model: str | None = None) -> str:
     """Send one request to Ollama and return the generated text (agent model unless another is given)."""
     payload = {"model": model or settings.llm_model, "prompt": prompt, "stream": False, "options": options}
     if system:

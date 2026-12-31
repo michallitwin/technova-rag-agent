@@ -63,7 +63,7 @@ BAD_REPLIES = [
 
 @pytest.mark.parametrize("bad_reply", BAD_REPLIES)
 def test_bad_model_reply_does_not_crash_the_loop(monkeypatch, bad_reply):
-    fake_model(monkeypatch, [], then=bad_reply)   # the model keeps sending the same bad reply
+    fake_model(monkeypatch, [], then=bad_reply)  # the model keeps sending the same bad reply
     result = react.run_agent("Can I return order 1042?", customer="John Smith")
     assert isinstance(result["answer"], str)
-    assert result["forced"] is True               # the loop gave up and answered from the results
+    assert result["forced"] is True  # the loop gave up and answered from the results

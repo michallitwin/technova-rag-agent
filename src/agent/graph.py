@@ -46,7 +46,7 @@ def search_policy(query: str) -> dict:
     Write the query as a short policy topic such as "returns", "warranty" or "delivery",
     without product names or order numbers.
     Returns matching policy fragments with their source, or a note that the policy has
-    no information on the topic; in that case tell the customer you don't have this information. 
+    no information on the topic; in that case tell the customer you don't have this information.
     """
     return store_tools.search_policy(query)
 

@@ -1,4 +1,5 @@
 """Central configuration. Every value can be overridden with an environment variable."""
+
 import os
 from dataclasses import dataclass
 from datetime import date

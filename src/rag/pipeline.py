@@ -22,9 +22,7 @@ def get_collection():
     import chromadb
 
     client = chromadb.PersistentClient(path=settings.chroma_path)
-    return client.get_or_create_collection(
-        name=settings.chroma_collection, metadata={"hnsw:space": "cosine"}
-    )
+    return client.get_or_create_collection(name=settings.chroma_collection, metadata={"hnsw:space": "cosine"})
 
 
 def chunk_by_paragraph(text):
@@ -40,22 +38,16 @@ def ingest_docs():
             ids=[f"{path.stem}-{i}" for i in range(len(chunks))],  # e.g. store_policy-2
             documents=chunks,
             embeddings=get_model().encode(chunks).tolist(),
-            metadatas=[
-                {"section": c.split(".")[0], "source": path.name} for c in chunks
-            ],
+            metadatas=[{"section": c.split(".")[0], "source": path.name} for c in chunks],
         )
 
 
 def search_db(query, k=settings.top_k):
     """Return (section, source, similarity, text) for the k chunks most similar to the query."""
-    res = get_collection().query(
-        query_embeddings=get_model().encode([query]).tolist(), n_results=k
-    )
+    res = get_collection().query(query_embeddings=get_model().encode([query]).tolist(), n_results=k)
     return [
         (m["section"], m["source"], round(1 - d, 2), doc)
-        for doc, d, m in zip(
-            res["documents"][0], res["distances"][0], res["metadatas"][0], strict=True
-        )
+        for doc, d, m in zip(res["documents"][0], res["distances"][0], res["metadatas"][0], strict=True)
     ]
 
 
