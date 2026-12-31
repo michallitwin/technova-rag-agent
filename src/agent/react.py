@@ -23,14 +23,14 @@ INVALID_REPLY_ERROR = {
 class ToolCall(BaseModel):
     """What a tool call from the model must look like."""
 
-    tool: Literal["get_order", "search_policy"]   # only the tools we really have
-    args: dict[str, Any] = {}                     # must be an object, not a list or null
+    tool: Literal["get_order", "search_policy"]  # only the tools we really have
+    args: dict[str, Any] = {}  # must be an object, not a list or null
 
 
 class FinalAnswer(BaseModel):
     """What a final answer from the model must look like."""
 
-    final_answer: str                             # must be text, not a number or null
+    final_answer: str  # must be text, not a number or null
 
 
 def build_system_prompt() -> str:
@@ -80,6 +80,7 @@ def run_agent(question: str, customer: str | None = None, max_steps: int = setti
             continue
 
         # The model's reply is untrusted: check its shape before using it
+        answer: str | None = None
         try:
             if isinstance(decision, dict) and "final_answer" in decision:
                 answer = FinalAnswer.model_validate(decision).final_answer
@@ -90,7 +91,7 @@ def run_agent(question: str, customer: str | None = None, max_steps: int = setti
             steps.append({"call": None, "result": INVALID_REPLY_ERROR})
             continue
 
-        if "final_answer" in decision:
+        if answer is not None:
             logger.info("Step %d: final answer", step_no)
             return {"answer": guard_answer(answer), "steps": steps, "forced": False}
 

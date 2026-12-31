@@ -4,7 +4,7 @@ from functools import cache
 from pathlib import Path
 from uuid import uuid4
 
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
@@ -33,7 +33,7 @@ def get_order(order_id: int, config: RunnableConfig) -> dict:
     (status, delivery, return eligibility, delivery fee). Returns ready-made decisions
     in `return_status` and `delivery_status`; repeat them to the customer.
     """
-    customer = config["configurable"].get("customer", None)
+    customer = config.get("configurable", {}).get("customer")
     return store_tools.get_order(order_id, customer)
 
 
@@ -46,7 +46,7 @@ def search_policy(query: str) -> dict:
     Write the query as a short policy topic such as "returns", "warranty" or "delivery",
     without product names or order numbers.
     Returns matching policy fragments with their source, or a note that the policy has
-    no information on the topic; in that case tell the customer you don't have this information. 
+    no information on the topic; in that case tell the customer you don't have this information.
     """
     return store_tools.search_policy(query)
 
@@ -115,9 +115,9 @@ def get_graph():
 def run_graph_agent(question: str, customer: str | None = None) -> dict:
     """Run the LangGraph agent and return the same format as the ReAct agent (used by the evaluation)."""
     graph = get_graph()
-    config = {"recursion_limit": 8, "configurable": {"thread_id": str(uuid4()), "customer": customer}}
+    config: RunnableConfig = {"recursion_limit": 8, "configurable": {"thread_id": str(uuid4()), "customer": customer}}
     try:
-        result = graph.invoke({"messages": [{"role": "user", "content": question}]}, config)
+        result = graph.invoke({"messages": [HumanMessage(question)]}, config)
     except GraphRecursionError:
         return {"answer": "Sorry, I can't answer this. Please contact our support team.", "steps": [], "forced": True}
 

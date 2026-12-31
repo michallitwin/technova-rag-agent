@@ -96,9 +96,7 @@ def summarize(rows: list[dict]) -> dict:
         "avg_steps": round(sum(r["steps"] for r in rows) / n, 2),
         "forced_rate": round(sum(r["forced"] for r in rows) / n, 2),
         "avg_latency_s": round(sum(r["latency_s"] for r in rows) / n, 2),
-        "accuracy_by_category": {
-            cat: round(sum(v) / len(v), 2) for cat, v in by_category.items()
-        },
+        "accuracy_by_category": {cat: round(sum(v) / len(v), 2) for cat, v in by_category.items()},
     }
 
 
@@ -170,12 +168,8 @@ def save_report(report: dict) -> Path:
 
 def main() -> None:
     """CLI entry point: run the evaluation, save the report and print a summary."""
-    parser = argparse.ArgumentParser(
-        description="Evaluate the agents on the golden set."
-    )
-    parser.add_argument(
-        "--agents", nargs="+", choices=list(AGENTS), default=list(AGENTS)
-    )
+    parser = argparse.ArgumentParser(description="Evaluate the agents on the golden set.")
+    parser.add_argument("--agents", nargs="+", choices=list(AGENTS), default=list(AGENTS))
     args = parser.parse_args()
     if not settings.today_override:
         parser.error("set TODAY=YYYY-MM-DD so date-based answers are reproducible")

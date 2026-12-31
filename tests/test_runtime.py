@@ -5,10 +5,12 @@ import requests
 from src.eval import runtime
 from src.eval.run_eval import format_runtime
 
-TAGS = {"models": [
-    {"name": "qwen2.5:7b", "digest": "845dbda0ea48"},
-    {"name": "llama3.2:latest", "digest": "a80c4f17acd5"},
-]}
+TAGS = {
+    "models": [
+        {"name": "qwen2.5:7b", "digest": "845dbda0ea48"},
+        {"name": "llama3.2:latest", "digest": "a80c4f17acd5"},
+    ]
+}
 
 
 class FakeResponse:
@@ -26,7 +28,9 @@ def fake_get(url, timeout):
 def test_model_without_tag_matches_latest(monkeypatch):
     monkeypatch.setattr(runtime.requests, "get", fake_get)
     assert runtime.ollama_info("llama3.2") == {
-        "ollama_version": "0.40.13", "model": "llama3.2:latest", "model_digest": "a80c4f17acd5",
+        "ollama_version": "0.40.13",
+        "model": "llama3.2:latest",
+        "model_digest": "a80c4f17acd5",
     }
 
 

@@ -20,7 +20,7 @@ def create_db():
     """Create the orders table and fill it with sample data (rebuilt from scratch each run)."""
     settings.db_path.parent.mkdir(exist_ok=True)
     with sqlite3.connect(settings.db_path) as conn:
-        conn.execute("DROP TABLE IF EXISTS orders")            # start clean every time
+        conn.execute("DROP TABLE IF EXISTS orders")  # start clean every time
         conn.execute("""
             CREATE TABLE orders (
                 order_id      INTEGER PRIMARY KEY,

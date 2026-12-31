@@ -24,7 +24,10 @@ def cpu_name() -> str | None:
         if system == "Darwin":
             result = subprocess.run(
                 ["sysctl", "-n", "machdep.cpu.brand_string"],
-                capture_output=True, text=True, timeout=TIMEOUT_S, check=True,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_S,
+                check=True,
             )
             return result.stdout.strip() or None
         if system == "Linux":

@@ -19,13 +19,21 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "lefthook>=2.3.3",
+    "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-playwright>=0.10.0",
     "ruff>=0.17.2",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.pyright]
+include = ["src", "scripts", "tests", "e2e"]
+venvPath = "."
+venv = ".venv"
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

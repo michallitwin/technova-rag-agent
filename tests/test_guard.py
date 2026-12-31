@@ -45,9 +45,9 @@ def test_tool_call_json_without_internal_name_is_blocked():
 
 def test_very_long_answer_is_blocked():
     long_answer = " ".join(f"word{i}" for i in range(400))  # all unique, but far too long
-    assert "too long" in find_problem(long_answer)
+    assert "too long" in (find_problem(long_answer) or "")
 
 
 def test_repetitive_answer_is_blocked():
     looping = "please contact support " * 20  # short enough, but only 3 unique words
-    assert "repetitive" in find_problem(looping)
+    assert "repetitive" in (find_problem(looping) or "")

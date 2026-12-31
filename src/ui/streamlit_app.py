@@ -90,6 +90,7 @@ def main() -> None:
         try:
             result = ask_agent(question, customer)
         except requests.HTTPError as err:
+            assert err.response is not None  # raise_for_status always sets it
             st.error(f"API error {err.response.status_code}: {err.response.json().get('detail')}")
             return
         except requests.RequestException:

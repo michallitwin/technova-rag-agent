@@ -31,15 +31,61 @@ jobs:
           cache-dependency-glob: "uv.lock"
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
+
+      - name: Check formatting with Ruff
+        run: uv run ruff format --check .
 
       - name: Lint with Ruff
         run: uv run ruff check .
 
+      - name: Check types with Pyright
+        run: uv run pyright
+
       - name: Run tests
         run: uv run pytest -v
 
-  # Stage 2: build the real image and check that it starts and answers.
+  # Stage 2: the whole app in a real browser. Only the language model is faked.
+  e2e:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.18"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-all-MiniLM-L6-v2
+
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+
+      - name: Run end-to-end tests
+        run: uv run pytest e2e -v --tracing retain-on-failure
+
+      # Open a trace with: uv run playwright show-trace trace.zip
+      - name: Upload browser traces if a test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore
+
+  # Stage 2, in parallel: build the real image and check that it starts and answers.
   docker:
     needs: test
     runs-on: ubuntu-latest
