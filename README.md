@@ -152,6 +152,7 @@ uv run pytest e2e          # end-to-end tests (no LLM needed)
 - **Model reply tests** check that a reply with the wrong shape (e.g. `[1, 2]` instead of a JSON object) does not crash the ReAct loop.
 - **Ownership tests** check that another customer's order looks exactly like a missing one, that nothing is shown without a logged-in customer, and that a `"customer"` added by the model to the tool arguments is ignored.
 - **LangGraph tests** run the real graph, tools and database with a scripted model: the tool result reaches the model, another customer's order never does, endless tool calls stop at the step limit, and memory stays inside one conversation.
+- **Grading tests** check the code behind the evaluation numbers: whole-word matching, every expected fact required, the summary metrics, and forbidden phrases in the adversarial set.
 - **Output guard tests** check that the leaked tool schema and the repetition loop from the adversarial run are blocked and normal answers pass unchanged.
 - A regression test reproduces a fixed bug: a report with only the LangGraph agent used to crash `/api/eval/latest` (`KeyError`); the endpoint now reads whichever agents the report has.
 
