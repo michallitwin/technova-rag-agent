@@ -1,0 +1,23 @@
+# Before each commit: format the staged Python files, then run the same fast checks as CI.
+# The first failure stops the commit. Commits that touch none of these files skip the checks.
+glob_matcher: doublestar
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: format
+      glob: "**/*.py"
+      run: uv run ruff format {staged_files}
+      stage_fixed: true
+
+    - name: checks
+      glob: ["**/*.py", "config/**", "pyproject.toml", "uv.lock"]
+      group:
+        piped: true
+        jobs:
+          - name: lint
+            run: uv run ruff check .
+          - name: types
+            run: uv run pyright
+          - name: unit tests
+            run: uv run pytest -q
