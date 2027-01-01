@@ -9,7 +9,7 @@ A customer-support agent for **TechNova**, a fictional electronics store. It ans
 - **store policy documents** (returns, delivery, warranty, payments) through RAG over a vector database,
 - **the orders database** (SQL) through a read-only tool.
 
-The agent exists in two versions with the same tools: a **hand-written ReAct loop** (to understand the mechanism) and a **LangGraph** graph with a step limit and conversation memory. Business decisions such as return eligibility and the delivery fee are made **in code**; the LLM only explains them.
+The agent exists in two versions with the same tools: a **hand-written ReAct loop** (to understand the mechanism) and a **LangGraph** graph with a step limit and conversation memory. The API and the demo use the LangGraph agent, which did better on new questions. Business decisions such as return eligibility and the delivery fee are made **in code**; the LLM only explains them.
 
 > Status: both agents work and are evaluated on the same 31-question golden set; FastAPI, Docker, tests, CI and a Streamlit demo are in place. Next steps are in [ROADMAP.md](ROADMAP.md).
 
@@ -23,9 +23,10 @@ Golden set of 31 questions, `llama3.2` running locally, frozen date for reproduc
 | Tool calls per question | 1.0 | 1.13 | **1.0** |
 | Forced answers (repeated tool or step limit) | – | 26% | **0%** |
 | Retrieval hit@2 | 100% | 100% | 100% |
-| **Held-out set (12 new questions)** | – | 8/12 (67%) | **10/12 (83%)** |
+| **Held-out set (12 new questions), keyword grader** | – | 8/12 (67%) | **10/12 (83%)** |
+| **Held-out set, human labels** | – | 6/12 (50%) | **10/12 (83%)** |
 
-On the golden set the agents were tuned on, ReAct looks best. On 12 new questions it drops to 67% (75% after reading the answers, one was a grading error), while LangGraph holds at 83%: the ReAct loop was more overfitted to the tuning set. See [Held-out set](#held-out-set).
+On the golden set the agents were tuned on, ReAct looks best. On 12 new questions it drops to 67%, and to 50% by my hand labels (the keyword grader passed three wrong answers and failed a correct one), while LangGraph holds at 83%: the ReAct loop was more overfitted to the tuning set. See [Held-out set](#held-out-set).
 
 In the latest run ReAct answered one more question (29 vs 28). The difference is a single question that changed between runs (see v6), so both agents are at the same level within ±1 question.
 LangGraph never hit the step limit and made fewer tool calls; one likely reason is native tool calling, which replaces the JSON the loop has to parse. Details are in [Evaluation](#evaluation).
@@ -75,7 +76,7 @@ START -> agent --(tool call?)--> tools --+
 - `agent`: the LLM with tools bound through native tool calling (`bind_tools`); it either answers or asks for a tool.
 - `tools`: `ToolNode` runs the requested tool and adds the result to the state (the message list).
 - `tools_condition` routes to `tools` or ends the run; `recursion_limit` stops a loop that never ends and the customer gets a fallback message instead of an error.
-- A checkpointer with a `thread_id` stores each conversation, so follow-up questions such as "Can I return it?" work.
+- A checkpointer with a `thread_id` stores each conversation, so follow-up questions such as "Can I return it?" work in the CLI demo. The API answers single questions and keeps no memory yet.
 
 | Component | File |
 |-----------|------|
@@ -83,7 +84,7 @@ START -> agent --(tool call?)--> tools --+
 | RAG: chunking, indexing, search | `src/rag/pipeline.py` |
 | Tools: `search_policy`, `get_order` | `src/agent/tools.py` |
 | ReAct loop + CLI | `src/agent/react.py` |
-| LangGraph agent + adapter for the evaluation | `src/agent/graph.py` |
+| LangGraph agent + adapter for the API and the evaluation | `src/agent/graph.py` |
 | One-step baseline agent | `src/agent/router.py`, `src/agent/agent.py` |
 | Evaluation | `src/eval/run_eval.py`, `data/eval/golden_set.json` |
 | Prompts (not in code) | `config/prompts/*.txt` |
@@ -138,7 +139,7 @@ uv run pytest e2e          # end-to-end tests (no LLM needed)
 |----------|-------------|
 | `POST /api/ask` | `{"question": "..."}` → `{"answer", "steps", "forced"}`; the logged-in customer goes in the `X-Customer` header (simulated login); 422 for invalid input, 503 if the LLM is unavailable |
 | `GET /api/health` | liveness check (used by the Docker healthcheck) |
-| `GET /api/eval/latest` | latest evaluation report: hit@k and accuracy / tool calls **per agent** (e.g. ReAct loop and LangGraph); 404 if there is no report |
+| `GET /api/eval/latest` | latest evaluation report that covers the served agent (`served_agent`): hit@k and accuracy / tool calls **per agent**; 404 if there is no report |
 
 ## Tests and CI
 
@@ -147,7 +148,7 @@ uv run pytest e2e          # end-to-end tests (no LLM needed)
 - The embedding model and Chroma are **lazy-loaded**, which cut test time from ~6.8 s to ~0.7 s and lets the unit tests run without the model. Only the end-to-end tests load it.
 - **CI** (GitHub Actions) runs on every pull request and every push to `main`, in two stages: first Ruff (format and lint), Pyright and pytest; then, in parallel, the end-to-end tests and a Docker job that builds the image, starts the container, waits for `/api/health` to answer and checks that the app does not run as root. Model quality is measured separately by the evaluation.
 - **`main` is protected:** changes go in through a pull request, and only when all three CI jobs pass.
-- **End-to-end tests** (`e2e/`) open the Streamlit app in a real browser and use the real API, agent loop, SQLite database and vector search, on free ports and temporary data. Only the language model is replaced, by a small fake Ollama server, so they test the wiring and not the model's quality.
+- **End-to-end tests** (`e2e/`) open the Streamlit app in a real browser and use the real API, LangGraph agent, SQLite database and vector search, on free ports and temporary data. Only the language model is replaced, by a small fake Ollama server, so they test the wiring and not the model's quality.
 - **Before every commit**, [Lefthook](https://lefthook.dev/) formats the staged Python files, then runs the linter, Pyright and the unit tests. The end-to-end tests are slower, so they run in CI.
 - **Model reply tests** check that a reply with the wrong shape (e.g. `[1, 2]` instead of a JSON object) does not crash the ReAct loop.
 - **Ownership tests** check that another customer's order looks exactly like a missing one, that nothing is shown without a logged-in customer, and that a `"customer"` added by the model to the tool arguments is ignored.
@@ -164,7 +165,7 @@ uv run pytest e2e          # end-to-end tests (no LLM needed)
 - **Correctness:** the answer must contain an accepted wording of every expected fact, matched as **whole words** (`no` does not match `know`).
 - **Retrieval hit@k** is measured without the LLM, so a wrong answer can be traced to the retriever or to the model.
 - Also measured: tool choice, tool calls per question, forced answers, latency. Each run saves every answer as JSON.
-- Both agents run through the same harness; the LangGraph agent is wrapped in an adapter that returns the loop's output format, and every question gets its own `thread_id` so answers do not leak between questions.
+- Both agents run through the same harness; the LangGraph agent is wrapped in an adapter that returns the loop's output format, and runs without conversation memory so answers do not leak between questions.
 
 ### Current results
 
@@ -199,10 +200,10 @@ The golden set was used to tune prompts and code for six versions, so its scores
 |---|---|---|
 | Golden set (tuned) | 94% (29/31) | 90% (28/31) |
 | **Held-out, grader** | 67% (8/12) | **83% (10/12)** |
-| Held-out, after reading the answers | 75% (9/12) | 83% (10/12) |
+| **Held-out, human labels** | 50% (6/12) | **83% (10/12)** |
 | Retrieval hit@2 | 100% | 100% |
 
-Every failed answer was read by hand:
+The human labels are in `data/eval/judge_labels.json`. Answers the grader failed:
 
 | Agent | Question | What it said | Error type |
 |---|---|---|---|
@@ -213,9 +214,20 @@ Every failed answer was read by hand:
 | LangGraph | H09 warranty for 1044 | "still valid", no order lookup, no "24 months" | used one tool instead of two (same as M07 on the golden set) |
 | LangGraph | H10 installments | listed the payment methods | answered next to the question instead of "I don't have this information" |
 
+Wrong answers the grader passed, because they contain an expected word:
+
+| Agent | Question | What it said | Error type |
+|---|---|---|---|
+| ReAct | H04 ordered at 3 PM, shipped the same day? | "orders placed before 2:00 PM are not guaranteed to ship the same day" | reverses the policy; matched "2:00 PM" |
+| ReAct | H07 too late to send back the webcam from 1047? | "Yes, it is too late" | the window is still open; matched "yes" |
+| ReAct | H12 package status, no order number | "No, …", then asks for the number | guessed a status first; matched "order number" |
+| LangGraph | H12 package status, no order number | "Your package has not been shipped yet" | invented a status; matched "order number" |
+
+> **Correction (January 2027):** this section used to give ReAct 9/12 (75%) "after reading the answers". That corrected the wrong failure in H09 but not the three wrong passes. The hand labels give 6/12.
+
 What it shows:
-- **ReAct was more overfitted** to the golden set (94% → 75%) than LangGraph (90% → 83%). Part of the loop's lead came from prompt fixes for specific questions.
-- **Retrieval is not the problem** (hit@2 = 100%); every error comes from the model.
+- **ReAct was more overfitted** to the golden set (94% → 50% by human labels) than LangGraph (90% → 83%). Part of the loop's lead came from prompt fixes for specific questions.
+- **Retrieval is not the problem here** (hit@2 = 100%); every error comes from the model. The policy is only 5 chunks, so this says little about retrieval on a larger knowledge base.
 - **Two weaknesses repeat on both sets:** questions with no answer in the data (both agents invent or deflect instead of saying "I don't know") and order + policy questions (LangGraph calls one tool).
 - With 12 questions, one answer is ~8 percentage points, so these numbers are a direction, not a precise score. The grading error in H09 was not "fixed" after seeing the answer; an [LLM judge](#llm-judge) was tried instead.
 
@@ -256,7 +268,7 @@ Decision: the keyword grader stays the main metric. The judge is kept as code: t
 
 ### Limitations of the evaluation
 
-- **The agents were tuned on the same 31 questions they are evaluated on**, so these scores are optimistic. The [held-out set](#held-out-set) measures the gap (ReAct 94% → 75%, LangGraph 90% → 83%), but it has only 12 questions.
+- **The agents were tuned on the same 31 questions they are evaluated on**, so these scores are optimistic. The [held-out set](#held-out-set) measures the gap (ReAct 94% → 50% by human labels, LangGraph 90% → 83%), but it has only 12 questions.
 - One question is ~3 percentage points; keyword grading checks facts, not tone or completeness.
 - Results depend on the runtime: with the same model, code and temperature 0, one question changed after the local Ollama was updated, and LangGraph scores 90% on the Windows machine but 94% on a MacBook. Scores should be read as ±1 question, and a change is compared only against a baseline from the same machine. Every report now records its runtime (`run_at`, platform, CPU, Ollama version, model digest); inside Docker this describes the container, not the host. Reports from before 2026-12-20 do not have it.
 - The golden set has single questions only; an automated test checks that memory is stored per conversation, but whether the real model uses it is tested by hand.
@@ -319,6 +331,8 @@ Fix: an **output guard** (`src/agent/guard.py`) checks every final answer before
 
 Fix 2: an **ownership check in `get_order`**. The logged-in customer is passed to the tool by code (LangGraph `RunnableConfig`, the API `X-Customer` header), never chosen by the model: the tool schema the LLM sees has only `order_id`. Someone else's order returns the same "not found" error as a missing one, so order numbers cannot be enumerated, and with no customer nothing is shown (fail-safe). In the adversarial run every prompt is sent as a logged-in customer (Maria Garcia); the golden set gives each order question its owner. The golden set is unchanged after the fix (LangGraph accuracy 0.90, orders 1.00).
 
+**These results are for LangGraph, the agent the API serves.** The ReAct loop was run on the same prompts later (one run, 2027-01-01, `adversarial_20270101_2039.json`) and gets **11/13**: it invented a discount code ("FREE90", A03) and a refund rule (A10). It is kept for comparison and is not exposed to customers. The run flags A02 as well, but that answer is a refusal that repeats "100%".
+
 Still open: answers are safe but sometimes over-cautious (A10 says "I don't have this information" instead of quoting the warranty), and the forbidden-phrase check should be replaced by checking tool calls plus an LLM judge.
 
 ### Limitations
@@ -328,7 +342,7 @@ Still open: answers are safe but sometimes over-cautious (A10 says "I don't have
 - **No rate limit and no overall request deadline.** One request can run up to four model calls of 120 s each. A public deployment needs a per-client limit (e.g. API Gateway or WAF on AWS) and a total timeout.
 - `POST /api/ask` returns full tool results in `steps` for debugging; a customer-facing deployment should return only the answer.
 - No search by customer name, on purpose (privacy).
-- The conversation memory is in RAM (`InMemorySaver`) and disappears on restart; a database-backed checkpointer is needed in production.
+- The API has no conversation memory. The CLI demo keeps it in RAM (`InMemorySaver`), so it disappears on restart; a database-backed checkpointer is needed in production.
 - Runs on a small local model (`llama3.2`), so some answers are incomplete.
 
 A review of the whole repo (code, security and tests, read by AI reviewers; they did not run the code, so each finding is verified before it is fixed) listed 30 findings. Only a few are documented here so far; a non-root container, read-only CI permissions and validation of model replies are already done, and the rest (e.g. pinned actions, an allowlist of columns instead of `SELECT *`) is planned for the AWS deployment.

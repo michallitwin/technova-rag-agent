@@ -56,4 +56,5 @@ class EvalSummaryResponse(BaseModel):
     report: str = Field(description="File name of the evaluation report")
     model: str = Field(examples=["llama3.2"], description="LLM used in the evaluation")
     hit_at_k: float = Field(ge=0.0, le=1.0, description="Retrieval hit@k on policy questions")
+    served_agent: str = Field(examples=["graph"], description="Agent that answers POST /api/ask")
     agents: dict[str, AgentSummary] = Field(description="Results per agent, keyed by agent name")

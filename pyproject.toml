@@ -7,8 +7,10 @@ requires-python = ">=3.13"
 dependencies = [
     "chromadb>=1.5.9",
     "fastapi>=0.162.0",
+    "httpx>=0.28.1",
     "langchain-ollama>=1.1.0",
     "langgraph>=1.2.19",
+    "ollama>=0.6.3",
     "requests>=2.34.2",
     "sentence-transformers>=6.2.0",
     "streamlit>=1.66.1",
@@ -18,7 +20,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "lefthook>=2.3.3",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
