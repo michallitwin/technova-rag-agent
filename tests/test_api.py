@@ -3,8 +3,9 @@
 import json
 from dataclasses import replace
 
+import httpx
+import ollama
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 from src.api import main
@@ -30,7 +31,7 @@ def client() -> TestClient:
 @pytest.fixture
 def fake_agent(monkeypatch):
     """Replace the real agent with a fake that returns FAKE_RESULT instantly."""
-    monkeypatch.setattr(main, "run_agent", lambda question, customer=None: FAKE_RESULT)
+    monkeypatch.setattr(main, "run_graph_agent", lambda question, customer=None: FAKE_RESULT)
 
 
 def test_health(client):
@@ -53,7 +54,7 @@ def test_ask_passes_customer_from_header(client, monkeypatch):
         seen["customer"] = customer
         return FAKE_RESULT
 
-    monkeypatch.setattr(main, "run_agent", spy_agent)
+    monkeypatch.setattr(main, "run_graph_agent", spy_agent)
     client.post(
         "/api/ask",
         json={"question": "Show me order 1042"},
@@ -67,7 +68,7 @@ def test_unexpected_error_returns_generic_500(monkeypatch):
     def broken_agent(question, customer=None):
         raise RuntimeError("secret internal detail")
 
-    monkeypatch.setattr(main, "run_agent", broken_agent)
+    monkeypatch.setattr(main, "run_graph_agent", broken_agent)
     quiet_client = TestClient(main.app, raise_server_exceptions=False)
     response = quiet_client.post("/api/ask", json={"question": "Can I return order 1042?"})
     assert response.status_code == 500
@@ -80,11 +81,15 @@ def test_ask_rejects_blank_question(client):
     assert response.status_code == 422
 
 
-def test_ask_returns_503_when_llm_is_down(client, monkeypatch):
+@pytest.mark.parametrize(
+    "error",
+    [ConnectionError("Ollama is not running"), ollama.ResponseError("model not found", 404), httpx.ReadTimeout("slow")],
+)
+def test_ask_returns_503_when_llm_is_unavailable(client, monkeypatch, error):
     def broken_agent(question, customer=None):
-        raise requests.ConnectionError("Ollama is not running")
+        raise error
 
-    monkeypatch.setattr(main, "run_agent", broken_agent)
+    monkeypatch.setattr(main, "run_graph_agent", broken_agent)
     response = client.post("/api/ask", json={"question": "Can I still return order 1042?"})
     assert response.status_code == 503
 
@@ -130,3 +135,15 @@ def test_eval_latest_ignores_adversarial_reports(client, monkeypatch, tmp_path):
     response = client.get("/api/eval/latest")
     assert response.status_code == 200
     assert response.json()["hit_at_k"] == 1.0
+
+
+def test_eval_latest_skips_reports_without_the_served_agent(client, monkeypatch, tmp_path):
+    # The demo must show the quality of the agent that answers, not of the other one
+    for name, agent in [("20261101_1000", "graph"), ("20261102_1000", "react")]:
+        report = {"model": "m", "hit_at_k": 1.0, "agents": {agent: {"summary": {"accuracy": 0.9, "avg_steps": 1.0}}}}
+        (tmp_path / f"{name}.json").write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setattr(main, "settings", replace(main.settings, eval_results_dir=tmp_path))
+
+    summary = client.get("/api/eval/latest").json()
+    assert summary["report"] == "20261101_1000.json"
+    assert summary["served_agent"] in summary["agents"]

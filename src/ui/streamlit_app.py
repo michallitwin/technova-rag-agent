@@ -57,7 +57,8 @@ def render_sidebar() -> None:
         return
     st.sidebar.metric("Retrieval hit@k", f"{summary['hit_at_k']:.0%}")
     for name, agent in summary["agents"].items():
-        st.sidebar.subheader(name)
+        label = f"{name} (answers here)" if name == summary["served_agent"] else name
+        st.sidebar.subheader(label)
         st.sidebar.metric("Accuracy (golden set)", f"{agent['accuracy']:.0%}")
         st.sidebar.metric("Avg. tool calls", agent["avg_steps"])
     st.sidebar.caption(f"Model: {summary['model']} · report: {summary['report']}")
@@ -76,7 +77,7 @@ def main() -> None:
     """Page layout: example questions, input, answer and agent steps."""
     st.set_page_config(page_title="TechNova Support Agent", page_icon="🛒")
     st.title("🛒 TechNova Support Agent")
-    st.caption("RAG over store policy + SQL orders, ReAct loop. Demo client of the FastAPI service.")
+    st.caption("RAG over store policy + SQL orders, LangGraph agent. Demo client of the FastAPI service.")
     customer = st.sidebar.selectbox("Logged in as", CUSTOMERS)
     st.sidebar.caption("Simulated login: the agent only shows this customer's orders.")
     render_sidebar()

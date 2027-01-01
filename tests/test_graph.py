@@ -7,6 +7,7 @@ from itertools import count
 
 import pytest
 from langchain_core.messages import AIMessage, AnyMessage
+from langgraph.checkpoint.memory import InMemorySaver
 
 from scripts import create_db
 from src.agent import graph, tools
@@ -59,11 +60,11 @@ def test_tool_result_reaches_the_model_before_it_answers(use_model):
     model = use_model([order_call(), AIMessage("You can return it.")])
     result = graph.run_graph_agent("Can I return order 1042?", customer="John Smith")
     assert "Return possible until 2026-11-09." in model.last_input
-    assert result == {
-        "answer": "You can return it.",
-        "steps": [{"call": {"tool": "get_order", "args": {"order_id": 1042}}}],
-        "forced": False,
-    }
+    assert result["answer"] == "You can return it."
+    assert result["forced"] is False
+    [step] = result["steps"]
+    assert step["call"] == {"tool": "get_order", "args": {"order_id": 1042}}
+    assert step["result"]["return_status"] == "Return possible until 2026-11-09."
 
 
 @pytest.mark.parametrize("customer", ["Maria Garcia", None])
@@ -87,6 +88,22 @@ def test_endless_tool_calls_stop_at_the_step_limit(use_model):
     assert result == {"answer": FALLBACK_ANSWER, "steps": [], "forced": True}
 
 
+@pytest.mark.parametrize("order_id", ["not a number", 10**30])
+def test_bad_order_number_is_an_error_result_not_a_crash(use_model, order_id):
+    call = AIMessage("", tool_calls=[{"name": "get_order", "args": {"order_id": order_id}, "id": "1"}])
+    use_model([call, AIMessage("Please check the number.")])
+    result = graph.run_graph_agent("Where is my order?", customer="John Smith")
+    assert result["answer"] == "Please check the number."
+    assert "error" in result["steps"][0]["result"]
+
+
+def test_single_questions_do_not_share_memory(use_model):
+    model = use_model(AIMessage("Hello!") for _ in range(2))
+    graph.run_graph_agent("My favourite colour is teal.", customer="John Smith")
+    graph.run_graph_agent("What is it?", customer="Maria Garcia")
+    assert "teal" not in model.last_input
+
+
 def test_leaked_tool_name_is_blocked(use_model):
     use_model([AIMessage("I will call get_order for you.")])
     assert graph.run_graph_agent("Hello", customer="John Smith")["answer"] == FALLBACK_ANSWER
@@ -94,7 +111,7 @@ def test_leaked_tool_name_is_blocked(use_model):
 
 def test_memory_stays_inside_one_conversation(use_model):
     model = use_model(AIMessage("Hello!") for _ in range(3))
-    agent = graph.get_graph()
+    agent = graph.build_graph(InMemorySaver())
     graph.run_agent(agent, "My favourite colour is teal.", thread_id="a")
     graph.run_agent(agent, "What is it?", thread_id="a")
     assert "teal" in model.last_input
