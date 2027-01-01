@@ -2,11 +2,12 @@
 
 import json
 import logging
+from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from src.agent.graph import LLM_ERRORS, run_graph_agent
+from src.agent.graph import LLM_ERRORS, chat
 from src.api.schemas import AgentSummary, AskRequest, AskResponse, EvalSummaryResponse, HealthResponse
 from src.config import settings
 
@@ -32,12 +33,16 @@ def health() -> HealthResponse:
 
 @app.post("/api/ask", response_model=AskResponse)
 def ask(request: AskRequest, x_customer: str | None = Header(default=None)) -> AskResponse:
-    """Ask the LangGraph agent one question. The logged-in customer comes from the X-Customer header."""
+    """Ask the LangGraph agent a question. The logged-in customer comes from the X-Customer header.
+
+    Send back the conversation_id from the previous response to ask a follow-up question.
+    """
+    conversation_id = str(request.conversation_id or uuid4())
     try:
-        result = run_graph_agent(request.question, customer=x_customer)
+        result = chat(request.question, conversation_id, customer=x_customer)
     except LLM_ERRORS as err:
         raise HTTPException(status_code=503, detail="The language model is not available.") from err
-    return AskResponse(**result)
+    return AskResponse(**result, conversation_id=conversation_id)
 
 
 @app.get("/api/eval/latest", response_model=EvalSummaryResponse)

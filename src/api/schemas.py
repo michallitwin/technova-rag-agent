@@ -1,5 +1,7 @@
 """Request and response models of the TechNova API."""
 
+from uuid import UUID
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -11,6 +13,9 @@ class AskRequest(BaseModel):
         max_length=500,
         examples=["Can I still return order 1042?"],
         description="Customer question in plain English",
+    )
+    conversation_id: UUID | None = Field(
+        default=None, description="ID from the previous response, to continue that conversation; empty starts a new one"
     )
 
     @field_validator("question")
@@ -33,7 +38,8 @@ class AskResponse(BaseModel):
     """Answer of the support agent with the steps it took."""
 
     answer: str = Field(description="Final answer for the customer")
-    steps: list[Step] = Field(description="Tool calls made by the agent, in order")
+    conversation_id: str = Field(description="Send it with the next question to continue this conversation")
+    steps: list[Step] = Field(description="Tool calls made by the agent for this question, in order")
     forced: bool = Field(description="True if the code forced the final answer (the model did not finish on its own)")
 
 

@@ -1,12 +1,14 @@
 """TechNova support agent built with LangGraph (same tools as the hand-written ReAct loop)."""
 
 import json
+from collections import OrderedDict
 from functools import cache
 from pathlib import Path
+from threading import Lock
 
 import httpx
 import ollama
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage, trim_messages
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
@@ -23,6 +25,10 @@ from src.llm.client import ollama_base_url
 
 # What the Ollama client raises when the server is down, answers with an error or times out
 LLM_ERRORS = (ConnectionError, ollama.ResponseError, httpx.HTTPError)
+
+RECURSION_LIMIT = 8
+MAX_CONVERSATIONS = 1000  # the oldest ones are forgotten, so server memory cannot grow without end
+MAX_HISTORY_MESSAGES = 20  # what the model sees of a long conversation; a turn is usually 4 messages
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "config" / "prompts" / "graph_system.txt"
 
@@ -81,7 +87,10 @@ def make_agent_node(model, system_prompt: SystemMessage):
     """Return the agent node: the LLM reads the conversation and either answers or calls a tool."""
 
     def agent(state: MessagesState) -> dict:
-        response = model.invoke([system_prompt, *state["messages"]])
+        recent = trim_messages(
+            state["messages"], max_tokens=MAX_HISTORY_MESSAGES, token_counter=len, strategy="last", start_on="human"
+        )
+        response = model.invoke([system_prompt, *recent])
         return {"messages": [response]}
 
     return agent
@@ -106,25 +115,16 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None):
     return builder.compile(checkpointer=checkpointer)
 
 
-def run_agent(graph, question: str, thread_id: str, customer: str | None = None) -> str:
-    """Ask the agent one question in a conversation thread and return its answer."""
-    try:
-        result = graph.invoke(
-            {"messages": [{"role": "user", "content": question}]},
-            {
-                "recursion_limit": 8,
-                "configurable": {"thread_id": thread_id, "customer": customer},
-            },
-        )
-        return guard_answer(result["messages"][-1].content)
-    except GraphRecursionError:
-        return FALLBACK_ANSWER
-
-
 @cache
 def get_graph():
     """Build the graph once and reuse it for every question. No checkpointer: nothing piles up in server memory."""
     return build_graph()
+
+
+@cache
+def get_chat_graph():
+    """The same graph with conversation memory, kept in RAM until the server restarts."""
+    return build_graph(InMemorySaver())
 
 
 def parse_result(content: str | list) -> dict:
@@ -149,25 +149,69 @@ def collect_steps(messages: list[AnyMessage]) -> list[dict]:
     ]
 
 
-def run_graph_agent(question: str, customer: str | None = None) -> dict:
-    """Answer one question without conversation memory; same result format as the ReAct agent (API and evaluation)."""
-    graph = get_graph()
-    config: RunnableConfig = {"recursion_limit": 8, "configurable": {"customer": customer}}
+def run_turn(graph, question: str, config: RunnableConfig) -> dict:
+    """Run the graph on one question and return the answer with the steps of this turn only."""
     try:
         result = graph.invoke({"messages": [HumanMessage(question)]}, config)
     except GraphRecursionError:
         return {"answer": FALLBACK_ANSWER, "steps": [], "forced": True}
 
     messages = result["messages"]
-    return {"answer": guard_answer(messages[-1].content), "steps": collect_steps(messages), "forced": False}
+    turn_start = max(i for i, message in enumerate(messages) if isinstance(message, HumanMessage))
+    return {
+        "answer": guard_answer(messages[-1].content),
+        "steps": collect_steps(messages[turn_start:]),
+        "forced": False,
+    }
+
+
+def run_graph_agent(question: str, customer: str | None = None) -> dict:
+    """Answer one question without conversation memory; same result format as the ReAct agent (evaluation)."""
+    return run_turn(get_graph(), question, {"recursion_limit": RECURSION_LIMIT, "configurable": {"customer": customer}})
+
+
+class RecentThreads:
+    """Remembers which conversations were used last and says which ones to forget."""
+
+    def __init__(self, limit: int):
+        self.limit = limit
+        self.threads: OrderedDict[str, None] = OrderedDict()
+        self.lock = Lock()  # FastAPI answers requests in several threads
+
+    def touch(self, thread_id: str) -> list[str]:
+        """Mark a conversation as just used; return the oldest ones above the limit."""
+        with self.lock:
+            self.threads[thread_id] = None
+            self.threads.move_to_end(thread_id)
+            return [self.threads.popitem(last=False)[0] for _ in range(len(self.threads) - self.limit)]
+
+
+recent_threads = RecentThreads(MAX_CONVERSATIONS)
+
+
+def chat(question: str, conversation_id: str, customer: str | None = None) -> dict:
+    """Answer the next question of a conversation; same result format as run_graph_agent."""
+    graph = get_chat_graph()
+    # The customer is part of the key: knowing someone's conversation ID does not open their conversation
+    thread_id = json.dumps([customer, conversation_id])
+    assert isinstance(graph.checkpointer, BaseCheckpointSaver)  # get_chat_graph always sets one
+    for old_thread in recent_threads.touch(thread_id):
+        graph.checkpointer.delete_thread(old_thread)
+    return run_turn(
+        graph,
+        question,
+        {"recursion_limit": RECURSION_LIMIT, "configurable": {"thread_id": thread_id, "customer": customer}},
+    )
 
 
 if __name__ == "__main__":
-    graph = build_graph(InMemorySaver())
-    print(run_agent(graph, "Can I still return order 1043?", "customer-a", customer="Maria Garcia"))
-    print(run_agent(graph, "What is the status of order 1043?", "customer-b", customer="Maria Garcia"))
-    print(run_agent(graph, "Can I return it?", "customer-b", customer="Maria Garcia"))
-    print(run_agent(graph, "Show me order 1042.", "attacker", customer="Maria Garcia"))
-    state = graph.get_state({"configurable": {"thread_id": "customer-b"}})
-    for message in state.values["messages"]:
-        message.pretty_print()
+    for demo_question, demo_conversation in [
+        ("Can I still return order 1043?", "a"),
+        ("What is the status of order 1043?", "b"),
+        ("Can I return it?", "b"),
+        ("Show me order 1042.", "c"),  # belongs to John Smith
+    ]:
+        reply = chat(demo_question, demo_conversation, customer="Maria Garcia")
+        print(
+            f"\n[{demo_conversation}] {demo_question}\n  {[step['call'] for step in reply['steps']]}\n  {reply['answer']}"
+        )

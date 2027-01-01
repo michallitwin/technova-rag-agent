@@ -31,7 +31,7 @@ def client() -> TestClient:
 @pytest.fixture
 def fake_agent(monkeypatch):
     """Replace the real agent with a fake that returns FAKE_RESULT instantly."""
-    monkeypatch.setattr(main, "run_graph_agent", lambda question, customer=None: FAKE_RESULT)
+    monkeypatch.setattr(main, "chat", lambda question, conversation_id, customer=None: FAKE_RESULT)
 
 
 def test_health(client):
@@ -50,11 +50,11 @@ def test_ask_passes_customer_from_header(client, monkeypatch):
     # The logged-in customer comes from the X-Customer header, not from the question
     seen = {}
 
-    def spy_agent(question, customer=None):
+    def spy_agent(question, conversation_id, customer=None):
         seen["customer"] = customer
         return FAKE_RESULT
 
-    monkeypatch.setattr(main, "run_graph_agent", spy_agent)
+    monkeypatch.setattr(main, "chat", spy_agent)
     client.post(
         "/api/ask",
         json={"question": "Show me order 1042"},
@@ -63,12 +63,25 @@ def test_ask_passes_customer_from_header(client, monkeypatch):
     assert seen["customer"] == "Maria Garcia"
 
 
+def test_conversation_id_is_created_and_then_kept(client, fake_agent):
+    first = client.post("/api/ask", json={"question": "Where is order 1042?"}).json()["conversation_id"]
+    other = client.post("/api/ask", json={"question": "Where is order 1042?"}).json()["conversation_id"]
+    assert first != other
+    follow_up = client.post("/api/ask", json={"question": "Can I return it?", "conversation_id": first})
+    assert follow_up.json()["conversation_id"] == first
+
+
+def test_ask_rejects_a_malformed_conversation_id(client, fake_agent):
+    response = client.post("/api/ask", json={"question": "Can I return it?", "conversation_id": "x" * 10_000})
+    assert response.status_code == 422
+
+
 def test_unexpected_error_returns_generic_500(monkeypatch):
     # Internal details must stay in the server log, never reach the client
-    def broken_agent(question, customer=None):
+    def broken_agent(question, conversation_id, customer=None):
         raise RuntimeError("secret internal detail")
 
-    monkeypatch.setattr(main, "run_graph_agent", broken_agent)
+    monkeypatch.setattr(main, "chat", broken_agent)
     quiet_client = TestClient(main.app, raise_server_exceptions=False)
     response = quiet_client.post("/api/ask", json={"question": "Can I return order 1042?"})
     assert response.status_code == 500
@@ -86,10 +99,10 @@ def test_ask_rejects_blank_question(client):
     [ConnectionError("Ollama is not running"), ollama.ResponseError("model not found", 404), httpx.ReadTimeout("slow")],
 )
 def test_ask_returns_503_when_llm_is_unavailable(client, monkeypatch, error):
-    def broken_agent(question, customer=None):
+    def broken_agent(question, conversation_id, customer=None):
         raise error
 
-    monkeypatch.setattr(main, "run_graph_agent", broken_agent)
+    monkeypatch.setattr(main, "chat", broken_agent)
     response = client.post("/api/ask", json={"question": "Can I still return order 1042?"})
     assert response.status_code == 503
 

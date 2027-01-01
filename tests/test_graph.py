@@ -51,6 +51,9 @@ def use_model(monkeypatch):
         monkeypatch.setattr(graph, "build_model", lambda: model)
         test_graph = graph.build_graph()
         monkeypatch.setattr(graph, "get_graph", lambda: test_graph)
+        chat_graph = graph.build_graph(InMemorySaver())
+        monkeypatch.setattr(graph, "get_chat_graph", lambda: chat_graph)
+        monkeypatch.setattr(graph, "recent_threads", graph.RecentThreads(limit=2))
         return model
 
     return build
@@ -111,9 +114,41 @@ def test_leaked_tool_name_is_blocked(use_model):
 
 def test_memory_stays_inside_one_conversation(use_model):
     model = use_model(AIMessage("Hello!") for _ in range(3))
-    agent = graph.build_graph(InMemorySaver())
-    graph.run_agent(agent, "My favourite colour is teal.", thread_id="a")
-    graph.run_agent(agent, "What is it?", thread_id="a")
+    graph.chat("My favourite colour is teal.", "a", customer="John Smith")
+    graph.chat("What is it?", "a", customer="John Smith")
     assert "teal" in model.last_input
-    graph.run_agent(agent, "What is it?", thread_id="b")
+    graph.chat("What is it?", "b", customer="John Smith")
     assert "teal" not in model.last_input
+
+
+def test_another_customer_cannot_continue_a_conversation(use_model):
+    model = use_model([order_call(), AIMessage("It was delivered."), AIMessage("Which order?")])
+    graph.chat("Where is order 1042?", "a", customer="John Smith")
+    assert "Smartwatch" in model.last_input
+    graph.chat("Can I return it?", "a", customer="Maria Garcia")
+    assert "Smartwatch" not in model.last_input
+    assert "1042" not in model.last_input
+
+
+def test_steps_cover_only_the_current_question(use_model):
+    use_model([order_call(), AIMessage("It was delivered."), AIMessage("Yes, until November 9.")])
+    assert len(graph.chat("Where is order 1042?", "a", customer="John Smith")["steps"]) == 1
+    assert graph.chat("Can I return it?", "a", customer="John Smith")["steps"] == []
+
+
+def test_the_oldest_conversation_is_forgotten_above_the_limit(use_model):
+    model = use_model(AIMessage("Hello!") for _ in range(4))  # the fixture keeps 2 conversations
+    graph.chat("My favourite colour is teal.", "a", customer="John Smith")
+    graph.chat("Hello", "b", customer="John Smith")
+    graph.chat("Hello", "c", customer="John Smith")
+    graph.chat("What is it?", "a", customer="John Smith")
+    assert "teal" not in model.last_input
+
+
+def test_model_sees_only_the_recent_part_of_a_long_conversation(use_model):
+    model = use_model(AIMessage("Hello!") for _ in count())
+    graph.chat("My favourite colour is teal.", "a", customer="John Smith")
+    for i in range(graph.MAX_HISTORY_MESSAGES):
+        graph.chat(f"Question {i}", "a", customer="John Smith")
+    assert "teal" not in model.last_input
+    assert f"Question {graph.MAX_HISTORY_MESSAGES - 1}" in model.last_input

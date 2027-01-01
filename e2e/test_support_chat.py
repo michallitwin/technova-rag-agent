@@ -20,10 +20,9 @@ def log_in(page: Page, customer: str) -> None:
 
 
 def ask(page: Page, question: str) -> None:
-    box = page.get_by_role("textbox", name="Your question")
+    box = page.get_by_role("textbox", name="Ask about an order or the store policy")
     box.fill(question)
     box.press("Enter")
-    page.get_by_role("button", name="Ask").click()
 
 
 def test_order_question_is_answered_from_the_database(page: Page):
@@ -35,6 +34,22 @@ def test_order_question_is_answered_from_the_database(page: Page):
 
 def test_policy_question_is_answered_from_the_store_policy(page: Page):
     ask(page, "How long is the warranty?")
+    expect(page.get_by_text("All electronic devices have a 24-month warranty.")).to_be_visible()
+
+
+def test_follow_up_question_uses_the_conversation(page: Page):
+    ask(page, "How much did I pay in order 1042?")
+    expect(page.get_by_text("Agent steps (1)")).to_have_count(1)
+    ask(page, "And can I return it?")
+    expect(page.get_by_text("Return possible until 2026-11-09.")).to_have_count(2)
+
+
+def test_new_login_starts_a_new_conversation(page: Page):
+    ask(page, "Can I still return order 1042?")
+    expect(page.get_by_text("Return possible until 2026-11-09.")).to_be_visible()
+    log_in(page, "Maria Garcia")
+    expect(page.get_by_text("Return possible")).to_have_count(0)
+    page.get_by_role("button", name="How long is the warranty?").click()
     expect(page.get_by_text("All electronic devices have a 24-month warranty.")).to_be_visible()
 
 
