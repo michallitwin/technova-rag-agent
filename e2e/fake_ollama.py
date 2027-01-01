@@ -20,6 +20,9 @@ def decide(messages: list[dict]) -> dict:
 
     question = last["content"]
     order_number = re.search(r"\d{4}", question)
+    if " it" in question:  # a follow-up: the number is in an earlier question, if the app sent the history
+        earlier = " ".join(message["content"] for message in messages if message["role"] == "user")
+        order_number = re.search(r"\d{4}", earlier)
     if order_number:
         call = {"name": "get_order", "arguments": {"order_id": int(order_number.group())}}
     else:

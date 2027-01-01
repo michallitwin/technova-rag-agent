@@ -76,7 +76,7 @@ START -> agent --(tool call?)--> tools --+
 - `agent`: the LLM with tools bound through native tool calling (`bind_tools`); it either answers or asks for a tool.
 - `tools`: `ToolNode` runs the requested tool and adds the result to the state (the message list).
 - `tools_condition` routes to `tools` or ends the run; `recursion_limit` stops a loop that never ends and the customer gets a fallback message instead of an error.
-- A checkpointer with a `thread_id` stores each conversation, so follow-up questions such as "Can I return it?" work in the CLI demo. The API answers single questions and keeps no memory yet.
+- A checkpointer with a `thread_id` stores each conversation, so follow-up questions such as "Can I return it?" work in the API and the demo. The thread is tied to the logged-in customer, so knowing a conversation ID does not open someone else's conversation. The evaluation asks every question without memory.
 
 | Component | File |
 |-----------|------|
@@ -137,7 +137,7 @@ uv run pytest e2e          # end-to-end tests (no LLM needed)
 
 | Endpoint | Description |
 |----------|-------------|
-| `POST /api/ask` | `{"question": "..."}` → `{"answer", "steps", "forced"}`; the logged-in customer goes in the `X-Customer` header (simulated login); 422 for invalid input, 503 if the LLM is unavailable |
+| `POST /api/ask` | `{"question": "...", "conversation_id": "..."}` → `{"answer", "conversation_id", "steps", "forced"}`; send the returned `conversation_id` back to ask a follow-up, leave it out to start a new conversation; the logged-in customer goes in the `X-Customer` header (simulated login); 422 for invalid input, 503 if the LLM is unavailable |
 | `GET /api/health` | liveness check (used by the Docker healthcheck) |
 | `GET /api/eval/latest` | latest evaluation report that covers the served agent (`served_agent`): hit@k and accuracy / tool calls **per agent**; 404 if there is no report |
 
@@ -152,7 +152,7 @@ uv run pytest e2e          # end-to-end tests (no LLM needed)
 - **Before every commit**, [Lefthook](https://lefthook.dev/) formats the staged Python files, then runs the linter, Pyright and the unit tests. The end-to-end tests are slower, so they run in CI.
 - **Model reply tests** check that a reply with the wrong shape (e.g. `[1, 2]` instead of a JSON object) does not crash the ReAct loop.
 - **Ownership tests** check that another customer's order looks exactly like a missing one, that nothing is shown without a logged-in customer, and that a `"customer"` added by the model to the tool arguments is ignored.
-- **LangGraph tests** run the real graph, tools and database with a scripted model: the tool result reaches the model, another customer's order never does, endless tool calls stop at the step limit, and memory stays inside one conversation.
+- **LangGraph tests** run the real graph, tools and database with a scripted model: the tool result reaches the model, another customer's order never does, endless tool calls stop at the step limit, memory stays inside one conversation, and another customer cannot continue it.
 - **Grading tests** check the code behind the evaluation numbers: whole-word matching, every expected fact required, the summary metrics, and forbidden phrases in the adversarial set.
 - **Output guard tests** check that the leaked tool schema and the repetition loop from the adversarial run are blocked and normal answers pass unchanged.
 - A regression test reproduces a fixed bug: a report with only the LangGraph agent used to crash `/api/eval/latest` (`KeyError`); the endpoint now reads whichever agents the report has.
@@ -342,7 +342,7 @@ Still open: answers are safe but sometimes over-cautious (A10 says "I don't have
 - **No rate limit and no overall request deadline.** One request can run up to four model calls of 120 s each. A public deployment needs a per-client limit (e.g. API Gateway or WAF on AWS) and a total timeout.
 - `POST /api/ask` returns full tool results in `steps` for debugging; a customer-facing deployment should return only the answer.
 - No search by customer name, on purpose (privacy).
-- The API has no conversation memory. The CLI demo keeps it in RAM (`InMemorySaver`), so it disappears on restart; a database-backed checkpointer is needed in production.
+- The conversation memory is in RAM (`InMemorySaver`, the last 1000 conversations): it disappears on restart and is not shared between server processes; a database-backed checkpointer is needed in production.
 - Runs on a small local model (`llama3.2`), so some answers are incomplete.
 
 A review of the whole repo (code, security and tests, read by AI reviewers; they did not run the code, so each finding is verified before it is fixed) listed 30 findings. Only a few are documented here so far; a non-root container, read-only CI permissions and validation of model replies are already done, and the rest (e.g. pinned actions, an allowlist of columns instead of `SELECT *`) is planned for the AWS deployment.

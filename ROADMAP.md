@@ -21,7 +21,7 @@
 ## Answers and observability
 - [ ] Citations checked against the retrieved chunks; tested "I don't have this information" answers
 - [x] LangGraph agent behind the API and the demo
-- [ ] Conversation memory in the API and the demo (`thread_id` tied to the logged-in customer)
+- [x] Conversation memory in the API and the demo (`thread_id` tied to the logged-in customer)
 - [ ] Streaming answers; latency p50/p95 (time to first token and full answer)
 - [ ] Tracing with Langfuse; token usage and cost per query in the evaluation report
 - [X] Demo GIF in the README
