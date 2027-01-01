@@ -15,6 +15,8 @@ Golden set of 31 questions, `llama3.2` running locally, frozen date for reproduc
 | **Held-out set (12 new questions), keyword grader** | – | 8/12 (67%) | **10/12 (83%)** |
 | **Held-out set, human labels** | – | 6/12 (50%) | **10/12 (83%)** |
 
+> The golden-set columns are from the Windows machine used at the time. On a MacBook both agents score 29/31 (94%) in the same run (`experiments/20261121_1355_mac_baseline.json`), and LangGraph repeated 29/31 in the latest report (2026-12-20). The README shows the MacBook numbers.
+
 On the golden set the agents were tuned on, ReAct looks best. On 12 new questions it drops to 67%, and to 50% by my hand labels (the keyword grader passed three wrong answers and failed a correct one), while LangGraph holds at 83%: the ReAct loop was more overfitted to the tuning set. See [Held-out set](#held-out-set).
 
 In the latest run ReAct answered one more question (29 vs 28). The difference is a single question that changed between runs (see v6), so both agents are at the same level within ±1 question.
