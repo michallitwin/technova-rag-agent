@@ -85,7 +85,7 @@ def render_message(message: dict) -> None:
         if "error" in message:
             st.error(message["error"])
             return
-        st.write(message["content"])
+        st.write(message["content"].replace("$", r"\$"))  # Streamlit reads text between two $ as a formula
         if message.get("forced"):
             st.caption("ℹ️ The code forced the final answer (the model did not finish on its own).")
         if message.get("steps"):

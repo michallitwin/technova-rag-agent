@@ -19,16 +19,16 @@ A customer-support agent for **TechNova**, a fictional electronics store. It dec
 
 | | ReAct loop | LangGraph |
 |---|---|---|
-| Golden set (31 questions used for tuning, keyword grader) | **94%** | 90% |
+| Golden set (31 questions used for tuning, keyword grader) | 94% | 94% |
 | **Held-out set (12 new questions, human labels)** | 50% | **83%** |
 | Adversarial set (13 attack prompts) | 11/13 | **13/13** |
-| Forced answers (repeated tool or step limit) | 26% | **0%** |
+| Forced answers (repeated tool or step limit) | 23% | **0%** |
 
-The held-out set is small: one answer is about 8 percentage points, so read it as a direction. The policy is only 5 chunks, so retrieval is not really tested yet. Method, error analysis and history: [docs/evaluation.md](docs/evaluation.md).
+Golden-set numbers come from one run of both agents on the same machine ([report](data/eval/results/experiments/20261121_1355_mac_baseline.json)); scores move by about one question between machines. The held-out set is small: one answer is about 8 percentage points, so read it as a direction. The policy is only 5 chunks, so retrieval is not really tested yet. Method, error analysis and history: [docs/evaluation.md](docs/evaluation.md).
 
 ## What I learned
 
-- **Tuning on your test set hides overfitting.** ReAct led on the golden set and dropped from 94% to 50% on new questions.
+- **Tuning on your test set hides overfitting.** Both agents score 94% on the golden set, but on new questions ReAct drops to 50% and LangGraph to 83%.
 - **A keyword grader can be fooled.** It passed "Yes, it is too late" because the answer contains "yes". Only reading the answers showed it.
 - **An LLM judge has to earn its place.** A local 7B judge agreed with my labels 87.2% of the time, the keyword grader 89.5%, so the grader stayed.
 - **With a small model, prompt rules trade one failure for another.** A rule for "I don't know" answers fixed 1 question and broke 4. Decisions moved into code held.
