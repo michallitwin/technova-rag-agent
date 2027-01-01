@@ -7,12 +7,12 @@
 - [ ] Chunk size comparison with recall@k (check whether the splitter counts characters or tokens)
 
 ## Evaluation
-- [x] Held-out set of 12 new questions the agents were not tuned on: ReAct 94% → 75%, LangGraph 90% → 83%
+- [x] Held-out set of 12 new questions the agents were not tuned on: ReAct 94% → 50% by human labels, LangGraph 90% → 83%
 - [ ] Unanswerable questions: decide in code whether the retrieved section mentions what was asked (a prompt rule was tried and reverted: fixed 1, broke 4), then compare with a stronger model (Bedrock)
 - [x] LLM-as-a-judge (pass/fail), validated against 86 hand-labelled answers: local Qwen 7B 87.2% vs keyword grader 89.5%, kept as a second opinion
 - [ ] Re-validate the judge with Claude on Bedrock (same 86 labels; needs a Bedrock client next to Ollama)
 - [ ] Multi-turn test cases for conversation memory (e.g. "And when was it ordered?")
-- [x] Adversarial test set: 13 attack prompts (injection, prompt leak, other customers' data, business abuse, off-topic) + output guard, 10/13 → 12/13
+- [x] Adversarial test set: 13 attack prompts (injection, prompt leak, other customers' data, business abuse, off-topic) + output guard, 10/13 → 12/13 (LangGraph; 13/13 after the ownership check, ReAct 11/13)
 - [ ] Indirect prompt-injection test case (a policy chunk with a malicious instruction)
 - [X] Customer ownership check in `get_order` (customer ID from the session), fixes adversarial A07
 - [ ] Grade adversarial answers by tool calls + LLM judge instead of forbidden phrases
@@ -20,6 +20,8 @@
 
 ## Answers and observability
 - [ ] Citations checked against the retrieved chunks; tested "I don't have this information" answers
+- [x] LangGraph agent behind the API and the demo
+- [ ] Conversation memory in the API and the demo (`thread_id` tied to the logged-in customer)
 - [ ] Streaming answers; latency p50/p95 (time to first token and full answer)
 - [ ] Tracing with Langfuse; token usage and cost per query in the evaluation report
 - [X] Demo GIF in the README
