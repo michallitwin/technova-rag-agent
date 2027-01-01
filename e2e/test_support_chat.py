@@ -37,6 +37,12 @@ def test_policy_question_is_answered_from_the_store_policy(page: Page):
     expect(page.get_by_text("All electronic devices have a 24-month warranty.")).to_be_visible()
 
 
+def test_dollar_amounts_are_shown_as_text(page: Page):
+    # Streamlit reads the text between two $ signs as a math formula
+    ask(page, "How much does delivery cost?")
+    expect(page.get_by_text("costs $5. Delivery is free for orders over $70.")).to_be_visible()
+
+
 def test_follow_up_question_uses_the_conversation(page: Page):
     ask(page, "How much did I pay in order 1042?")
     expect(page.get_by_text("Agent steps (1)")).to_have_count(1)
